@@ -429,8 +429,8 @@
   <section id="mapScreen" class="screen">
     <div class="screen-title"><span class="en">MAP</span> 월드맵</div>
     <div class="map-engine" id="mapEngine">
-      <button class="px-btn" data-e="google">G 구글맵</button>
-      <button class="px-btn gray" data-e="route">▦ 경로맵</button>
+      <button class="px-btn" data-e="google">G 구글맵 · 경로</button>
+      <button class="px-btn gray" data-e="route">▦ 픽셀 경로맵</button>
     </div>
     <div class="map-tabs" id="mapTabs"></div>
     <div class="map-wrap"><div id="map"></div><div id="gpanel"></div><div id="gmapjs"></div><iframe id="gmap" title="Google 지도" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe></div>
@@ -1159,7 +1159,8 @@ function gjsFocus(day, i){
   gjs.panTo(m.getPosition()); gjs.setZoom(16);
   gjsInfo.setContent(popupHtml(d, d.stops[i])); gjsInfo.open({map:gjs, anchor:m});
 }
-let mapEngine = store.get('engine', IN_FRAME ? 'route' : 'google'), mapUIBuilt = false;
+// 구글 키가 있으면 항상 구글맵(경로선·마커 포함)을 먼저 보여 줌
+let mapEngine = (GOOGLE_MAPS_KEY && !IN_FRAME) ? 'google' : store.get('engine', IN_FRAME ? 'route' : 'google'), mapUIBuilt = false;
 const gEmbed = (q, z) => `https://maps.google.com/maps?q=${encodeURIComponent(q)}&z=${z}&hl=ko&output=embed`;
 function gRoute(d){
   const st = d.stops.filter(s => s.lat != null);
