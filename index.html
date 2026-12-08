@@ -281,6 +281,10 @@
   #gmap{display:none;width:100%;height:100%;border:0;background:var(--c13)}
   .map-wrap.google #map{display:none}
   .map-wrap.google #gmap{display:block}
+  #gmapjs{display:none;width:100%;height:100%}
+  .map-wrap.google.gjs #gmap{display:none}
+  .map-wrap.google.gjs #gmapjs{display:block}
+  #gmapjs .gm-style-iw{font-family:'Galmuri11',monospace;color:#1a1c2c}
   #gpanel{display:none}
   .map-wrap.google.framed #gmap{display:none}
   .map-wrap.google.framed #gpanel{display:flex;flex-direction:column;justify-content:center;gap:10px;height:100%;padding:20px;background:var(--c8);text-align:center;font-size:12px;color:var(--c13)}
@@ -429,7 +433,7 @@
       <button class="px-btn gray" data-e="route">▦ 경로맵</button>
     </div>
     <div class="map-tabs" id="mapTabs"></div>
-    <div class="map-wrap"><div id="map"></div><div id="gpanel"></div><iframe id="gmap" title="Google 지도" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe></div>
+    <div class="map-wrap"><div id="map"></div><div id="gpanel"></div><div id="gmapjs"></div><iframe id="gmap" title="Google 지도" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe></div>
     <div class="gmap-bar" id="gmapBar"></div>
     <p class="note" id="mapNote" style="color:#ffcd75"></p>
     <div class="legend" id="legend"></div>
@@ -1092,6 +1096,69 @@ function initLeaflet(){
 
 /* ---------- 구글맵 ---------- */
 let IN_FRAME = true; try{ IN_FRAME = window.self !== window.top; }catch(e){}
+
+/* ---------- Google Maps JavaScript API (선택) ----------
+   키를 넣으면 [G 구글맵] 화면이 진짜 구글맵 + DAY별 경로선 + 번호 마커로 바뀌어요.
+   키가 없거나 불러오지 못하면 지금처럼 구글맵 퍼가기 화면 + 구글맵 앱 버튼으로 동작해요.
+   Google Cloud 콘솔에서 키를 만들 때 "HTTP 리퍼러" 제한에 https://moon3os.github.io/* 를 꼭 넣으세요. */
+const GOOGLE_MAPS_KEY = '';
+let gjsOn = false, gjsLoading = null, gjs = null, gjsInfo = null, gjsLines = {}, gjsMarks = {};
+function loadGoogleJS(){
+  if(!GOOGLE_MAPS_KEY || IN_FRAME) return Promise.resolve(false);
+  if(gjsLoading) return gjsLoading;
+  gjsLoading = new Promise(res => {
+    let done = false; const fin = ok => { if(!done){ done = true; res(ok); } };
+    window.__gmInit = () => fin(true);
+    window.gm_authFailure = () => {   // 키가 틀렸거나 리퍼러 제한에 걸림 → 퍼가기 방식으로 되돌림
+      gjsOn = false; $('.map-wrap').classList.remove('gjs');
+      $('#mapNote').textContent = '⚠ 구글맵 API 키 인증에 실패해서 기본 구글맵 화면으로 보여 줘요. (키·리퍼러 제한 확인)';
+      fin(false); if(mapEngine === 'google') showMapDay(mapDay);
+    };
+    const sc = document.createElement('script');
+    sc.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(GOOGLE_MAPS_KEY)}&callback=__gmInit&language=ko&region=JP&loading=async`;
+    sc.async = true; sc.onerror = () => fin(false);
+    setTimeout(() => fin(false), 10000);
+    document.head.appendChild(sc);
+  }).then(ok => { if(ok){ try{ initGoogleJS(); gjsOn = true; }catch(e){ console.error(e); gjsOn = false; } } return gjsOn; });
+  return gjsLoading;
+}
+function pinSvg(color, label){
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="34" height="40"><rect x="2" y="2" width="30" height="28" fill="#1a1c2c"/><rect x="5" y="5" width="24" height="22" fill="${color}"/><rect x="14" y="30" width="6" height="8" fill="#1a1c2c"/><text x="17" y="21" font-family="monospace" font-size="11" font-weight="bold" text-anchor="middle" fill="#1a1c2c">${label}</text></svg>`;
+  return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+}
+function initGoogleJS(){
+  const g = google.maps;
+  gjs = new g.Map($('#gmapjs'), {center:{lat:43.06, lng:141.35}, zoom:8, mapTypeControl:false, streetViewControl:false, fullscreenControl:true, clickableIcons:false});
+  gjsInfo = new g.InfoWindow();
+  DAYS.forEach(d => {
+    const st = d.stops.map((s, i) => ({s, i})).filter(o => o.s.lat != null);
+    gjsLines[d.day] = new g.Polyline({path: st.map(o => ({lat:o.s.lat, lng:o.s.lng})), strokeOpacity:0,
+      icons:[{icon:{path:'M 0,-1 0,1', strokeOpacity:1, strokeColor:d.color, strokeWeight:5, scale:3}, offset:'0', repeat:'14px'}]});
+    st.forEach(({s, i}) => {
+      const m = new g.Marker({position:{lat:s.lat, lng:s.lng}, title:`${d.day}-${i+1} ${s.place}`, zIndex:i,
+        icon:{url:pinSvg(d.color, `${d.day}-${i+1}`), scaledSize:new g.Size(34, 40), anchor:new g.Point(17, 38)}});
+      m.addListener('click', () => { gjsInfo.setContent(popupHtml(d, s)); gjsInfo.open({map:gjs, anchor:m}); });
+      gjsMarks[d.day+'-'+i] = m;
+    });
+  });
+}
+function gjsShowDay(k){
+  const g = google.maps, b = new g.LatLngBounds();
+  gjsInfo.close();
+  DAYS.forEach(d => {
+    const on = k === 0 || k === d.day;
+    gjsLines[d.day].setMap(on ? gjs : null);
+    d.stops.forEach((s, i) => { const m = gjsMarks[d.day+'-'+i]; if(!m) return; m.setMap(on ? gjs : null); if(on) b.extend(m.getPosition()); });
+  });
+  if(!b.isEmpty()) gjs.fitBounds(b, 40);
+}
+function gjsFocus(day, i){
+  const m = gjsMarks[day+'-'+i], d = DAYS[day-1];
+  if(!m) return;
+  if(!gjsLines[day].getMap()) gjsShowDay(day);
+  gjs.panTo(m.getPosition()); gjs.setZoom(16);
+  gjsInfo.setContent(popupHtml(d, d.stops[i])); gjsInfo.open({map:gjs, anchor:m});
+}
 let mapEngine = store.get('engine', IN_FRAME ? 'route' : 'google'), mapUIBuilt = false;
 const gEmbed = (q, z) => `https://maps.google.com/maps?q=${encodeURIComponent(q)}&z=${z}&hl=ko&output=embed`;
 function gRoute(d){
@@ -1101,13 +1168,15 @@ function gRoute(d){
 }
 function setGoogle(src, label, links){
   const f = $('#gmap');
-  if(IN_FRAME){
+  if(gjsOn){ /* JS 지도 사용 중 */ }
+  else if(IN_FRAME){
     $('#gpanel').innerHTML = `<div class="en" style="font-size:10px;color:#ffcd75">GOOGLE MAPS</div><div class="gp-place">📍 ${label}</div><p>이 화면 안에는 구글맵을 띄울 수 없어요.<br>아래 버튼을 누르면 구글맵 앱(또는 새 탭)에서 열려요.</p>`;
   } else if(f.dataset.src !== src){ f.dataset.src = src; f.src = src; }
   $('#gmapBar').innerHTML = `<div class="now">📍 ${label}</div>` + links.map(([t, u, c]) =>
     `<a class="px-btn small ${c || 'blue'}" href="${u}" target="_blank" rel="noopener">${t}</a>`).join('');
 }
 function googleDay(k){
+  if(gjsOn) gjsShowDay(k);
   if(k === 0){
     setGoogle(gEmbed('北海道', 7), '전체 보기 · 노보리베츠 · 삿포로 · 비에이', DAYS.map(d => [`🧭 DAY${d.day} 경로`, gRoute(d), 'gray']));
   } else {
@@ -1123,6 +1192,7 @@ function googlePlace(day, i){
     ['🚶 지금 위치에서 길찾기', `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(gq(s))}`, 'gray']];
   if(nx) links.push([`▶ 다음 장소(${d.day}-${ni+1})까지`, `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(gq(s))}&destination=${encodeURIComponent(gq(nx))}&travelmode=transit`, 'yellow']);
   setGoogle(gEmbed(gq(s), 16), `${d.day}-${i+1} ${s.icon} ${s.place} · ${s.time}`, links);
+  if(gjsOn) gjsFocus(day, i);
 }
 function setEngine(e){
   mapEngine = e; store.set('engine', e);
@@ -1131,7 +1201,10 @@ function setEngine(e){
   $('.map-wrap').classList.toggle('framed', IN_FRAME);
   $('#gmapBar').style.display = e === 'google' ? 'flex' : 'none';
   $('#legend').style.display = e === 'google' ? 'none' : 'flex';
-  if(e === 'google'){ $('#mapNote').textContent = ''; showMapDay(mapDay); return Promise.resolve(); }
+  if(e === 'google'){
+    $('#mapNote').textContent = '';
+    return loadGoogleJS().then(ok => { $('.map-wrap').classList.toggle('gjs', ok); showMapDay(mapDay); });
+  }
   return ensureMap().then(() => new Promise(res => setTimeout(() => {
     if(mapMode === 'leaflet') map.invalidateSize();
     showMapDay(mapDay); res();
