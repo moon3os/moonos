@@ -1006,14 +1006,14 @@ function loadLeaflet(){
   });
 }
 
-const TILES = [   // 파일을 직접 열면 출처 정보가 없어 tile.openstreetmap.org 가 403을 주므로 CARTO(OSM 데이터)를 먼저 사용
-  {name:'OSM (CARTO)', url:'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png', sub:'abcd',
-   attr:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; CARTO'},
-  {name:'OSM France', url:'https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png', sub:'abc',
-   attr:'&copy; OpenStreetMap France | &copy; OpenStreetMap contributors'},
-  {name:'OpenStreetMap', url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-   attr:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}
-];
+const TILES = (() => {   // 모두 키 없이 쓰는 OpenStreetMap 지도
+  const osm = {name:'OpenStreetMap', url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    attr:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'};
+  const fr = {name:'OSM France', url:'https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png', sub:'abc',
+    attr:'&copy; OpenStreetMap France | &copy; OpenStreetMap contributors'};
+  // 파일을 직접 열면(file://) 출처 정보가 없어 tile.openstreetmap.org 가 403 그림을 주므로 OSM France 먼저
+  return location.protocol === 'file:' ? [fr, osm] : [osm, fr];
+})();
 let tileIdx = 0, tileLayer = null;
 function setTiles(idx){
   if(tileLayer) map.removeLayer(tileLayer);
