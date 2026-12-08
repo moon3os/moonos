@@ -1101,7 +1101,7 @@ let IN_FRAME = true; try{ IN_FRAME = window.self !== window.top; }catch(e){}
    키를 넣으면 [G 구글맵] 화면이 진짜 구글맵 + DAY별 경로선 + 번호 마커로 바뀌어요.
    키가 없거나 불러오지 못하면 지금처럼 구글맵 퍼가기 화면 + 구글맵 앱 버튼으로 동작해요.
    Google Cloud 콘솔에서 키를 만들 때 "HTTP 리퍼러" 제한에 https://moon3os.github.io/* 를 꼭 넣으세요. */
-const GOOGLE_MAPS_KEY = '';
+const GOOGLE_MAPS_KEY = 'AIzaSyBSW6bGCmSU9VFQPgd4Gk57GIBqtJYM8-w';
 let gjsOn = false, gjsLoading = null, gjs = null, gjsInfo = null, gjsLines = {}, gjsMarks = {};
 function loadGoogleJS(){
   if(!GOOGLE_MAPS_KEY || IN_FRAME) return Promise.resolve(false);
